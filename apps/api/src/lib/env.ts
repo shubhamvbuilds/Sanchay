@@ -12,7 +12,7 @@ const envSchema = z.object({
   NEXTAUTH_SECRET: z.string().min(1),
 
   // Redis (Upstash)
-  REDIS_URL: z.string().url(),
+  REDIS_URL: z.string().url().or(z.literal("")).optional(),
 
   // CORS — comma-separated list of allowed origins
   CORS_ORIGIN: z.string().default("http://localhost:3000"),

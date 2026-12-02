@@ -1,138 +1,75 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { prisma } from "@sanchay/db";
+import { scrapeMetadata, detectResourceType } from "../lib/metadata";
 
-// We test the scrapeWorker logic directly by extracting the processor
-// The queue setup itself uses real Redis which we don't have in tests,
-// so we test detectResourceType and the scrape path in isolation.
+// Resolve every host to a public IP so the SSRF guard lets test URLs through.
+vi.mock("dns/promises", () => ({
+  lookup: vi.fn(async (host: string) =>
+    host === "internal.example.com" ? [{ address: "10.0.0.5" }] : [{ address: "93.184.216.34" }],
+  ),
+}));
 
 const mockFetch = vi.fn();
-beforeEach(() => {
-  vi.stubGlobal("fetch", mockFetch);
-});
+beforeEach(() => vi.stubGlobal("fetch", mockFetch));
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
 
+function html(body: string) {
+  return new Response(body, { status: 200, headers: { "content-type": "text/html" } });
+}
+
 describe("detectResourceType", () => {
-  it("detects github.com as github", async () => {
-    const { detectResourceType } = await import("../lib/queue");
-    expect(detectResourceType("https://github.com/user/repo")).toBe("github");
-  });
-
-  it("detects youtube.com as video", async () => {
-    const { detectResourceType } = await import("../lib/queue");
-    expect(detectResourceType("https://www.youtube.com/watch?v=abc")).toBe("video");
-  });
-
-  it("detects youtu.be as video", async () => {
-    const { detectResourceType } = await import("../lib/queue");
-    expect(detectResourceType("https://youtu.be/abc123")).toBe("video");
-  });
-
-  it("detects .pdf extension as pdf", async () => {
-    const { detectResourceType } = await import("../lib/queue");
-    expect(detectResourceType("https://example.com/paper.pdf")).toBe("pdf");
-  });
-
-  it("returns article for everything else", async () => {
-    const { detectResourceType } = await import("../lib/queue");
-    expect(detectResourceType("https://blog.example.com/post")).toBe("article");
+  it.each([
+    ["https://github.com/user/repo", "github"],
+    ["https://www.youtube.com/watch?v=abc", "video"],
+    ["https://youtu.be/abc123", "video"],
+    ["https://example.com/paper.PDF", "pdf"],
+    ["https://blog.example.com/post", "article"],
+  ])("%s → %s", (url, type) => {
+    expect(detectResourceType(url)).toBe(type);
   });
 });
 
-// Test the worker processor logic in isolation
-// (Worker uses the same scrapeMetadata logic — we test the observable outcome)
-describe("scrape worker processor behavior", () => {
-  it("success: updates resource with scraped title and favicon", async () => {
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      text: async () => `
-        <meta property="og:title" content="React: A JavaScript Library" />
+describe("scrapeMetadata", () => {
+  it("reads OG tags regardless of attribute order", async () => {
+    mockFetch.mockResolvedValueOnce(
+      html(`<html><head>
+        <meta content="React docs" property="og:title" />
+        <meta name="description" content="The library for web and native UIs" />
+        <meta property="og:image" content="/og.png" />
         <link rel="icon" href="/favicon.ico" />
-      `,
-    });
-
-    vi.mocked(prisma.resource.update).mockResolvedValue({} as never);
-
-    // Simulate what the worker does
-    const url = "https://react.dev";
-    const { detectResourceType } = await import("../lib/queue");
-
-    const hostname = new URL(url).hostname;
-    const type = detectResourceType(url);
-    const res = await fetch(url);
-    const html = await res.text();
-    const ogTitle = html.match(
-      /<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i,
-    )?.[1];
-    const title = ogTitle || hostname;
-    const faviconPath =
-      html.match(/<link[^>]+rel=["'](?:shortcut )?icon["'][^>]+href=["']([^"']+)["']/i)?.[1] ??
-      null;
-    const favicon = faviconPath ? new URL(faviconPath, url).href : null;
-
-    await prisma.resource.update({
-      where: { id: "res1" },
-      data: { title, favicon, type },
-    });
-
-    expect(prisma.resource.update).toHaveBeenCalledWith({
-      where: { id: "res1" },
-      data: {
-        title: "React: A JavaScript Library",
-        favicon: "https://react.dev/favicon.ico",
-        type: "article",
-      },
-    });
+      </head></html>`),
+    );
+    const meta = await scrapeMetadata("https://react.dev");
+    expect(meta.title).toBe("React docs");
+    expect(meta.description).toBe("The library for web and native UIs");
+    expect(meta.image).toBe("https://react.dev/og.png");
+    expect(meta.favicon).toBe("https://react.dev/favicon.ico");
   });
 
-  it("timeout: updates resource with hostname fallback", async () => {
-    mockFetch.mockRejectedValueOnce(new Error("AbortError: signal aborted"));
-    vi.mocked(prisma.resource.update).mockResolvedValue({} as never);
-
-    const url = "https://slow-site.example.com";
-    const hostname = new URL(url).hostname;
-    const { detectResourceType } = await import("../lib/queue");
-
-    let title = hostname;
-    let favicon: string | null = null;
-    const type = detectResourceType(url);
-
-    try {
-      await fetch(url);
-    } catch {
-      // timeout — use fallback
-    }
-
-    await prisma.resource.update({
-      where: { id: "res2" },
-      data: { title, favicon, type },
-    });
-
-    expect(prisma.resource.update).toHaveBeenCalledWith({
-      where: { id: "res2" },
-      data: { title: "slow-site.example.com", favicon: null, type: "article" },
-    });
+  it("falls back to hostname when fetch fails", async () => {
+    mockFetch.mockRejectedValueOnce(new Error("AbortError"));
+    const meta = await scrapeMetadata("https://www.slow-site.example.com/x");
+    expect(meta.title).toBe("slow-site.example.com");
+    expect(meta.description).toBeNull();
   });
 
-  it("fetch failure: updates resource with hostname, no throw", async () => {
-    mockFetch.mockResolvedValueOnce({ ok: false, text: async () => "" });
-    vi.mocked(prisma.resource.update).mockResolvedValue({} as never);
+  it("refuses private network hosts without fetching", async () => {
+    const meta = await scrapeMetadata("http://internal.example.com/admin");
+    expect(mockFetch).not.toHaveBeenCalled();
+    expect(meta.title).toBe("internal.example.com");
+  });
 
-    const url = "https://error-site.example.com";
-    const hostname = new URL(url).hostname;
-    const { detectResourceType } = await import("../lib/queue");
-    const type = detectResourceType(url);
+  it("refuses localhost", async () => {
+    await scrapeMetadata("http://localhost:3001/api/v1/health");
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
 
-    const res = await fetch(url);
-    const title = res.ok ? hostname : hostname;
-    await prisma.resource.update({
-      where: { id: "res3" },
-      data: { title, favicon: null, type },
-    });
-
-    expect(prisma.resource.update).toHaveBeenCalled();
-    // No throw
+  it("uses YouTube thumbnail when the page has no og:image", async () => {
+    mockFetch.mockResolvedValueOnce(html("<title>Video</title>"));
+    const meta = await scrapeMetadata("https://www.youtube.com/watch?v=dQw4w9WgXcQ");
+    expect(meta.type).toBe("video");
+    expect(meta.image).toBe("https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg");
   });
 });

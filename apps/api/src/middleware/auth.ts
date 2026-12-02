@@ -13,6 +13,7 @@ declare global {
       auth?: {
         sub: string;
         email: string;
+        name?: string | null;
       };
     }
   }
@@ -32,6 +33,7 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
     req.auth = {
       sub: payload.sub as string,
       email: payload.email as string,
+      name: (payload["name"] as string | undefined) ?? null,
     };
     next();
   } catch {
@@ -76,7 +78,7 @@ export async function requireApiKeyOrJwt(
         return;
       }
 
-      req.auth = { sub: apiKey.user.providerId, email: apiKey.user.email };
+      req.auth = { sub: apiKey.user.providerId, email: apiKey.user.email, name: apiKey.user.name };
       next();
     } catch {
       res.status(503).json({ message: "Service temporarily unavailable" });
@@ -90,6 +92,7 @@ export async function requireApiKeyOrJwt(
     req.auth = {
       sub: payload.sub as string,
       email: payload.email as string,
+      name: (payload["name"] as string | undefined) ?? null,
     };
     next();
   } catch {

@@ -51,6 +51,7 @@ export const authOptions: NextAuthOptions = {
       session.accessToken = await new SignJWT({
         sub: token.sub ?? session.user.id,
         email: token.email ?? undefined,
+        name: token.name ?? undefined,
       })
         .setProtectedHeader({ alg: "HS256" })
         .setExpirationTime("1h")

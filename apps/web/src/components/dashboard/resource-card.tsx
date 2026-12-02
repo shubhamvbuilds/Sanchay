@@ -1,236 +1,191 @@
 "use client";
 
 import { useState } from "react";
-import { useDeleteResource, useUpdateResource } from "@/hooks/use-resources";
-import { useCollections } from "@/hooks/use-collections";
-import type { Resource } from "@sanchay/types";
+import { StickyNote } from "lucide-react";
+import { cn, hostname, shortDate, TYPE_LABEL } from "@/lib/utils";
+import { Favicon } from "./favicon";
+import { TypeIcon } from "./type-icon";
+import { ResourceActions } from "./resource-actions";
+import type { Collection, Resource } from "@sanchay/types";
 
-interface ResourceCardProps {
+interface CardProps {
   resource: Resource;
-  onTagClick?: (tag: string) => void;
+  collections: Collection[];
+  showCollection?: boolean | undefined;
+  onEdit: (r: Resource) => void;
+  onTagClick?: ((tag: string) => void) | undefined;
 }
 
-export function ResourceCard({ resource, onTagClick }: ResourceCardProps) {
-  const [isEditing, setIsEditing] = useState(false);
-  const deleteResource = useDeleteResource();
-  const updateResource = useUpdateResource();
-  const { data: collections } = useCollections();
-
-  const [editNotes, setEditNotes] = useState(resource.notes ?? "");
-  const [editTags, setEditTags] = useState(resource.tags.join(", "));
-  const [editCollectionId, setEditCollectionId] = useState(resource.collectionId);
-
-  const hostname = (() => {
-    try {
-      return new URL(resource.url).hostname;
-    } catch {
-      return resource.url;
-    }
-  })();
-
-  async function handleDelete() {
-    if (!confirm("Delete this resource?")) return;
-    await deleteResource.mutateAsync(resource.id);
-  }
-
-  async function handleSave() {
-    await updateResource.mutateAsync({
-      id: resource.id,
-      data: {
-        notes: editNotes || null,
-        tags: editTags
-          .split(",")
-          .map((t) => t.trim())
-          .filter(Boolean),
-        collectionId: editCollectionId,
-      },
-    });
-    setIsEditing(false);
-  }
-
-  const savedDate = new Date(resource.savedAt).toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-  });
-
+/** The signature catalogue line: type · site · date, set in mono. */
+function CatalogueLine({
+  resource,
+  collection,
+}: {
+  resource: Resource;
+  collection?: Collection | undefined;
+}) {
   return (
-    <>
-      <div className="group relative rounded-xl border border-[--color-border] bg-[--color-surface] p-4 shadow-[0_1px_3px_rgba(0,0,0,0.06)] transition-shadow hover:shadow-[0_4px_12px_rgba(0,0,0,0.08)]">
-        {/* Header */}
-        <div className="flex items-start gap-3">
-          {resource.favicon ? (
-            <img
-              src={resource.favicon}
-              alt=""
-              className="mt-0.5 h-5 w-5 shrink-0 rounded"
-              onError={(e) => {
-                const img = e.target as HTMLImageElement;
-                img.style.display = "none";
-                if (img.nextSibling) (img.nextSibling as HTMLElement).style.display = "flex";
-              }}
-            />
-          ) : null}
-          <div
-            className="mt-0.5 hidden h-5 w-5 shrink-0 items-center justify-center rounded bg-[--color-pill-bg] text-xs font-bold text-[--color-text-tertiary]"
-            aria-hidden="true"
-          >
-            {resource.title[0]?.toUpperCase()}
-          </div>
-
-          <div className="min-w-0 flex-1">
-            <a
-              href={resource.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="line-clamp-2 text-sm font-medium leading-snug text-[--color-text-primary] hover:text-[--color-text-secondary]"
-            >
-              {resource.title}
-            </a>
-            <p className="mt-0.5 truncate text-xs text-[--color-text-tertiary]">{hostname}</p>
-          </div>
-
-          {/* Actions */}
-          <div className="flex gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
-            <button
-              onClick={() => setIsEditing(true)}
-              className="rounded-lg p-1.5 text-[--color-text-tertiary] transition-colors hover:bg-[--color-bg] hover:text-[--color-text-primary]"
-              title="Edit"
-            >
-              <svg
-                className="h-3.5 w-3.5"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth={2}
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"
-                />
-              </svg>
-            </button>
-            <button
-              onClick={handleDelete}
-              className="rounded-lg p-1.5 text-[--color-text-tertiary] transition-colors hover:bg-[--color-bg] hover:text-[--color-danger]"
-              title="Delete"
-            >
-              <svg
-                className="h-3.5 w-3.5"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth={2}
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
-                />
-              </svg>
-            </button>
-          </div>
-        </div>
-
-        {/* Tags */}
-        <div className="mt-3 flex flex-wrap gap-1.5">
-          <span className="inline-flex items-center rounded-full bg-[--color-pill-bg] px-2 py-0.5 text-xs font-medium text-[--color-text-secondary]">
-            {resource.type}
-          </span>
-          {resource.tags.map((tag) => (
-            <button
-              key={tag}
-              onClick={() => onTagClick?.(tag)}
-              className="inline-flex items-center rounded-full bg-[--color-pill-bg] px-2 py-0.5 text-xs text-[--color-text-secondary] transition-colors hover:text-[--color-text-primary]"
-            >
-              #{tag}
-            </button>
-          ))}
-        </div>
-
-        {resource.notes && (
-          <p className="mt-2 line-clamp-2 text-xs text-[--color-text-secondary]">
-            {resource.notes}
-          </p>
-        )}
-
-        <p className="mt-2 text-xs text-[--color-text-tertiary]">{savedDate}</p>
-      </div>
-
-      {/* Edit drawer */}
-      {isEditing && (
-        <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/30 sm:items-center"
-          onClick={(e) => e.target === e.currentTarget && setIsEditing(false)}
-        >
-          <div className="w-full rounded-t-2xl border border-[--color-border] bg-[--color-surface] p-6 shadow-xl sm:max-w-lg sm:rounded-xl">
-            <h3 className="mb-4 text-base font-semibold text-[--color-text-primary]">
-              Edit Resource
-            </h3>
-
-            <div className="space-y-3">
-              <div>
-                <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-[--color-text-tertiary]">
-                  Collection
-                </label>
-                <select
-                  value={editCollectionId}
-                  onChange={(e) => setEditCollectionId(e.target.value)}
-                  className="w-full rounded-lg border border-[--color-border] bg-[--color-bg] px-3 py-2 text-sm text-[--color-text-primary] outline-none focus:border-[--color-accent]"
-                >
-                  {collections?.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.emoji} {c.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-[--color-text-tertiary]">
-                  Tags (comma-separated)
-                </label>
-                <input
-                  type="text"
-                  value={editTags}
-                  onChange={(e) => setEditTags(e.target.value)}
-                  placeholder="react, frontend, tutorial"
-                  className="w-full rounded-lg border border-[--color-border] bg-[--color-bg] px-3 py-2 text-sm text-[--color-text-primary] outline-none placeholder:text-[--color-text-tertiary] focus:border-[--color-accent]"
-                />
-              </div>
-
-              <div>
-                <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-[--color-text-tertiary]">
-                  Notes
-                </label>
-                <textarea
-                  value={editNotes}
-                  onChange={(e) => setEditNotes(e.target.value)}
-                  placeholder="Optional notes…"
-                  rows={3}
-                  className="w-full resize-none rounded-lg border border-[--color-border] bg-[--color-bg] px-3 py-2 text-sm text-[--color-text-primary] outline-none placeholder:text-[--color-text-tertiary] focus:border-[--color-accent]"
-                />
-              </div>
-            </div>
-
-            <div className="mt-5 flex gap-2">
-              <button
-                onClick={handleSave}
-                disabled={updateResource.isPending}
-                className="flex-1 rounded-lg bg-[--color-accent] px-4 py-2 text-sm font-medium text-[--color-accent-fg] transition-opacity hover:opacity-90 disabled:opacity-50"
-              >
-                {updateResource.isPending ? "Saving…" : "Save"}
-              </button>
-              <button
-                onClick={() => setIsEditing(false)}
-                className="rounded-lg border border-[--color-border] px-4 py-2 text-sm text-[--color-text-secondary] transition-colors hover:bg-[--color-bg]"
-              >
-                Cancel
-              </button>
-            </div>
-          </div>
-        </div>
+    <p className="text-fg-3 flex min-w-0 items-center gap-1.5 font-mono text-[12px] leading-4">
+      <TypeIcon type={resource.type} size={12} className="shrink-0" />
+      <span className="shrink-0">{TYPE_LABEL[resource.type] ?? "Link"}</span>
+      <span aria-hidden>·</span>
+      <span className="truncate">{hostname(resource.url)}</span>
+      {collection && (
+        <>
+          <span aria-hidden>·</span>
+          <span className="truncate">{collection.name}</span>
+        </>
       )}
-    </>
+      <span aria-hidden>·</span>
+      <time dateTime={resource.savedAt} className="shrink-0 tabular-nums">
+        {shortDate(resource.savedAt)}
+      </time>
+    </p>
+  );
+}
+
+function Tags({
+  tags,
+  onTagClick,
+}: {
+  tags: string[];
+  onTagClick?: ((t: string) => void) | undefined;
+}) {
+  if (!tags.length) return null;
+  return (
+    <div className="flex flex-wrap gap-1">
+      {tags.slice(0, 4).map((tag) => (
+        <button
+          key={tag}
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            onTagClick?.(tag);
+          }}
+          className="bg-raised text-fg-2 hover:bg-line-strong hover:text-fg h-6 cursor-pointer rounded-md px-2 text-[12px] transition-colors"
+        >
+          {tag}
+        </button>
+      ))}
+      {tags.length > 4 && (
+        <span className="text-fg-3 h-6 px-1 text-[12px] leading-6">+{tags.length - 4}</span>
+      )}
+    </div>
+  );
+}
+
+function Media({ resource }: { resource: Resource }) {
+  const [failed, setFailed] = useState(false);
+  if (resource.image && !failed) {
+    return (
+      <img
+        src={resource.image}
+        alt=""
+        loading="lazy"
+        referrerPolicy="no-referrer"
+        onError={() => setFailed(true)}
+        className="h-full w-full object-cover"
+      />
+    );
+  }
+  // No preview image: an index card with the site's mark.
+  return (
+    <div className="bg-raised flex h-full w-full flex-col justify-between p-4">
+      <Favicon src={resource.favicon} url={resource.url} size={28} className="rounded-md" />
+      <p className="text-fg-2 line-clamp-2 font-serif text-[20px] leading-6">{resource.title}</p>
+    </div>
+  );
+}
+
+export function ResourceCard({
+  resource,
+  collections,
+  showCollection,
+  onEdit,
+  onTagClick,
+}: CardProps) {
+  const collection = showCollection
+    ? collections.find((c) => c.id === resource.collectionId)
+    : undefined;
+  return (
+    <article className="border-line bg-surface hover:border-line-strong hover:shadow-float group relative flex flex-col overflow-hidden rounded-2xl border shadow-sm transition-[border-color,box-shadow] duration-150">
+      <a
+        href={resource.url}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="absolute inset-0 z-0 rounded-2xl"
+        aria-label={resource.title}
+      />
+      <div className="border-line bg-raised pointer-events-none relative aspect-[1.91/1] overflow-hidden border-b">
+        <Media resource={resource} />
+      </div>
+      <div className="pointer-events-none relative flex flex-1 flex-col gap-2 p-4">
+        <div className="flex items-start gap-2">
+          <Favicon src={resource.favicon} url={resource.url} size={16} className="mt-0.5" />
+          <h3 className="text-fg line-clamp-2 flex-1 text-[15px] font-medium leading-5">
+            {resource.title}
+          </h3>
+        </div>
+        {resource.notes ? (
+          <p className="text-fg-2 flex gap-1.5 text-[13px] leading-5">
+            <StickyNote size={14} strokeWidth={1.5} className="text-fg-3 mt-[3px] shrink-0" />
+            <span className="line-clamp-2">{resource.notes}</span>
+          </p>
+        ) : (
+          resource.description && (
+            <p className="text-fg-2 line-clamp-2 text-[13px] leading-5">{resource.description}</p>
+          )
+        )}
+        <div className="pointer-events-auto relative mt-auto flex flex-col gap-3 pt-1">
+          <Tags tags={resource.tags} onTagClick={onTagClick} />
+          <CatalogueLine resource={resource} collection={collection} />
+        </div>
+      </div>
+      <div className="bg-surface absolute right-2 top-2 z-10 rounded-lg opacity-0 shadow-sm transition-opacity duration-150 focus-within:opacity-100 group-hover:opacity-100 has-[[data-state=open]]:opacity-100 max-md:opacity-100">
+        <ResourceActions
+          resource={resource}
+          collections={collections}
+          onEdit={() => onEdit(resource)}
+        />
+      </div>
+    </article>
+  );
+}
+
+export function ResourceRow({
+  resource,
+  collections,
+  showCollection,
+  onEdit,
+  onTagClick,
+}: CardProps) {
+  const collection = showCollection
+    ? collections.find((c) => c.id === resource.collectionId)
+    : undefined;
+  return (
+    <div className="hover:bg-raised/60 group relative flex items-center gap-3 px-4 py-3 transition-colors">
+      <a
+        href={resource.url}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="absolute inset-0"
+        aria-label={resource.title}
+      />
+      <Favicon src={resource.favicon} url={resource.url} size={20} />
+      <div className="pointer-events-none min-w-0 flex-1">
+        <p className="text-fg truncate text-[14px] font-medium leading-5">{resource.title}</p>
+        <CatalogueLine resource={resource} collection={collection} />
+      </div>
+      <div className={cn("relative hidden max-w-[40%] lg:block")}>
+        <Tags tags={resource.tags} onTagClick={onTagClick} />
+      </div>
+      <div className="relative opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 has-[[data-state=open]]:opacity-100 max-md:opacity-100">
+        <ResourceActions
+          resource={resource}
+          collections={collections}
+          onEdit={() => onEdit(resource)}
+        />
+      </div>
+    </div>
   );
 }

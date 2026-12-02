@@ -1,18 +1,18 @@
 import { z } from "zod";
 
 export const CreateResourceSchema = z.object({
-  url: z.string().url("Must be a valid URL"),
+  url: z.string().trim().url("Must be a valid URL").max(2048),
   collectionId: z.string().optional(),
-  notes: z.string().optional(),
-  tags: z.array(z.string()).optional(),
+  notes: z.string().max(5000).optional(),
+  tags: z.array(z.string().max(40)).max(20).optional(),
 });
 
 export const UpdateResourceSchema = z.object({
   collectionId: z.string().optional(),
-  notes: z.string().nullable().optional(),
-  tags: z.array(z.string()).optional(),
+  notes: z.string().max(5000).nullable().optional(),
+  tags: z.array(z.string().max(40)).max(20).optional(),
   type: z.enum(["github", "video", "pdf", "article", "other"]).optional(),
-  title: z.string().optional(),
+  title: z.string().max(300).optional(),
 });
 
 export const ListResourcesSchema = z.object({
@@ -20,8 +20,9 @@ export const ListResourcesSchema = z.object({
   collection: z.string().optional(),
   type: z.enum(["github", "video", "pdf", "article", "other"]).optional(),
   tag: z.string().optional(),
+  sort: z.enum(["newest", "oldest", "title"]).optional(),
   page: z.coerce.number().int().min(1).default(1),
-  pageSize: z.coerce.number().int().min(1).max(100).default(20),
+  pageSize: z.coerce.number().int().min(1).max(100).default(24),
 });
 
 export const CreateCollectionSchema = z.object({

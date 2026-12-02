@@ -7,6 +7,8 @@ export interface Resource {
   url: string;
   title: string;
   favicon: string | null;
+  description: string | null;
+  image: string | null;
   type: ResourceType;
   notes: string | null;
   tags: string[];
@@ -29,4 +31,10 @@ export interface ApiKey {
   userId: string;
   label: string;
   createdAt: string;
+}
+
+export interface ResourceFacets {
+  total: number;
+  types: Partial<Record<ResourceType, number>>;
+  tags: { name: string; count: number }[];
 }

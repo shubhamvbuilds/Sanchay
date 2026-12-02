@@ -1,100 +1,144 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useSearchParams, useRouter } from "next/navigation";
-import { useSession } from "next-auth/react";
-import { useCreateResource } from "@/hooks/use-resources";
+import { Suspense, useState } from "react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Check, Loader2 } from "lucide-react";
+import { Logo } from "@/components/brand/logo";
+import { Button } from "@/components/ui/button";
+import { Field, Input, inputClass } from "@/components/ui/input";
+import { Favicon } from "@/components/dashboard/favicon";
 import { useCollections } from "@/hooks/use-collections";
-import { Suspense } from "react";
+import { useCreateResource, useMetadataPreview } from "@/hooks/use-resources";
+import { apiErrorMessage } from "@/lib/api";
+import { cn, hostname, isHttpUrl, normalizeUrlInput, parseTags } from "@/lib/utils";
 
-function SavePageInner() {
-  const searchParams = useSearchParams();
-  const router = useRouter();
-  const { status } = useSession();
-  const createResource = useCreateResource();
-  const { data: collections } = useCollections();
-
-  const url = searchParams.get("url") ?? searchParams.get("text") ?? "";
-  const [selectedCollectionId, setSelectedCollectionId] = useState("");
-  const [saved, setSaved] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (status === "unauthenticated") {
-      router.replace("/");
-    }
-  }, [status, router]);
-
-  async function handleSave() {
-    if (!url) {
-      setError("No URL provided");
-      return;
-    }
-    try {
-      await createResource.mutateAsync({
-        url,
-        collectionId: selectedCollectionId || undefined,
-      });
-      setSaved(true);
-      setTimeout(() => router.replace("/dashboard"), 1500);
-    } catch {
-      setError("Failed to save. Please try again.");
-    }
+/** Mobile share sheets often put the link inside "text"; pull the first URL out. */
+function extractUrl(...values: (string | null)[]): string {
+  for (const v of values) {
+    if (!v) continue;
+    const match = v.match(/https?:\/\/\S+/);
+    if (match) return match[0];
+    if (isHttpUrl(normalizeUrlInput(v))) return normalizeUrlInput(v);
   }
+  return "";
+}
 
-  if (saved) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-[--color-bg]">
-        <div className="text-center">
-          <span className="text-4xl">✅</span>
-          <p className="mt-3 text-sm text-[--color-text-secondary]">Saved! Redirecting…</p>
-        </div>
-      </div>
-    );
+function SaveInner() {
+  const params = useSearchParams();
+  const router = useRouter();
+  const url = extractUrl(params.get("url"), params.get("text"), params.get("title"));
+  const valid = isHttpUrl(url);
+  const collections = useCollections();
+  const preview = useMetadataPreview(valid ? url : null);
+  const create = useCreateResource();
+  const [collectionId, setCollectionId] = useState("");
+  const [tags, setTags] = useState("");
+  const [result, setResult] = useState<"saved" | "duplicate" | null>(null);
+  const [error, setError] = useState("");
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    setError("");
+    try {
+      const { duplicate } = await create.mutateAsync({
+        url,
+        ...(collectionId && { collectionId }),
+        ...(tags.trim() && { tags: parseTags(tags) }),
+      });
+      setResult(duplicate ? "duplicate" : "saved");
+      setTimeout(() => router.replace("/dashboard"), 1200);
+    } catch (err) {
+      setError(apiErrorMessage(err, "Couldn't save. Try again"));
+    }
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[--color-bg] p-6">
-      <div className="w-full max-w-sm rounded-2xl border border-[--color-border] bg-[--color-surface] p-6 shadow-sm">
-        <h1 className="mb-4 text-base font-semibold text-[--color-text-primary]">
-          Save to Sanchay
-        </h1>
+    <div className="bg-bg flex min-h-dvh flex-col">
+      <header className="flex h-16 items-center px-6">
+        <Link href="/dashboard">
+          <Logo />
+        </Link>
+      </header>
+      <main className="flex flex-1 items-start justify-center px-6 pb-16 pt-8 sm:items-center sm:pt-0">
+        <div className="animate-rise border-line bg-surface shadow-float w-full max-w-md rounded-2xl border p-6">
+          {result ? (
+            <div className="flex flex-col items-center py-8 text-center">
+              <span className="bg-accent-soft text-accent flex h-10 w-10 items-center justify-center rounded-full">
+                <Check size={18} strokeWidth={1.5} />
+              </span>
+              <p className="text-fg mt-4 text-[16px] font-medium">
+                {result === "saved" ? "Saved to your library" : "Already in your library"}
+              </p>
+              <p className="text-fg-3 mt-1 text-[13px]">Opening your library</p>
+            </div>
+          ) : (
+            <form onSubmit={save} className="flex flex-col gap-5">
+              <h1 className="text-fg text-[17px] font-medium">Save a link</h1>
 
-        <div className="mb-4">
-          <p className="mb-1 text-xs text-[--color-text-tertiary]">URL</p>
-          <p className="break-all rounded bg-[--color-bg] px-3 py-2 font-mono text-sm text-[--color-text-primary]">
-            {url || "(none)"}
-          </p>
+              <div className="border-line bg-raised flex items-start gap-3 rounded-xl border p-3">
+                <Favicon
+                  src={preview.data?.favicon ?? null}
+                  url={url || "https://x.y"}
+                  size={20}
+                  className="mt-0.5"
+                />
+                <div className="min-w-0">
+                  <p className="text-fg line-clamp-2 text-[14px] font-medium leading-5">
+                    {!valid
+                      ? "No link found"
+                      : preview.isFetching
+                        ? "Reading page…"
+                        : (preview.data?.title ?? hostname(url))}
+                  </p>
+                  <p className="text-fg-3 truncate font-mono text-[12px]">
+                    {valid ? url : "Share a page to Sanchay to save it here"}
+                  </p>
+                </div>
+              </div>
+
+              <Field label="Collection" htmlFor="save-collection">
+                <select
+                  id="save-collection"
+                  value={collectionId}
+                  onChange={(e) => setCollectionId(e.target.value)}
+                  className={cn(inputClass, "h-10 cursor-pointer")}
+                >
+                  <option value="">Unsorted</option>
+                  {collections.data
+                    ?.filter((c) => c.name !== "Unsorted")
+                    .map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                </select>
+              </Field>
+
+              <Field label="Tags" htmlFor="save-tags" hint="Optional, separate with commas">
+                <Input
+                  id="save-tags"
+                  value={tags}
+                  onChange={(e) => setTags(e.target.value)}
+                  className="h-10"
+                />
+              </Field>
+
+              {error && <p className="text-danger text-[13px]">{error}</p>}
+
+              <Button
+                type="submit"
+                variant="primary"
+                size="lg"
+                disabled={!valid || create.isPending}
+              >
+                {create.isPending && <Loader2 size={16} className="animate-spin" />}
+                Save
+              </Button>
+            </form>
+          )}
         </div>
-
-        <div className="mb-5">
-          <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-[--color-text-tertiary]">
-            Collection
-          </label>
-          <select
-            value={selectedCollectionId}
-            onChange={(e) => setSelectedCollectionId(e.target.value)}
-            className="w-full rounded-lg border border-[--color-border] bg-[--color-bg] px-3 py-2 text-sm text-[--color-text-primary] outline-none focus:border-[--color-accent]"
-          >
-            <option value="">Unsorted</option>
-            {collections?.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.emoji} {c.name}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        {error && <p className="mb-3 text-xs text-[--color-danger]">{error}</p>}
-
-        <button
-          onClick={handleSave}
-          disabled={!url || createResource.isPending}
-          className="w-full cursor-pointer rounded-lg bg-green-500 px-4 py-2.5 text-sm font-medium text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          {createResource.isPending ? "Saving…" : "Save"}
-        </button>
-      </div>
+      </main>
     </div>
   );
 }
@@ -102,7 +146,7 @@ function SavePageInner() {
 export default function SavePage() {
   return (
     <Suspense>
-      <SavePageInner />
+      <SaveInner />
     </Suspense>
   );
 }

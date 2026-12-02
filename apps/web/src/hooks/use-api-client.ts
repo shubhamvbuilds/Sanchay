@@ -1,33 +1,13 @@
 "use client";
 
 import { useSession } from "next-auth/react";
-import { useEffect, useRef } from "react";
-import { apiClient } from "@/lib/api";
+import { apiClient, setAccessToken } from "@/lib/api";
 
+/** Returns the shared client and whether it is ready to make authenticated calls. */
 export function useApiClient() {
-  const { data: session } = useSession();
-  const interceptorIdRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    // Eject the previous interceptor before adding a new one
-    if (interceptorIdRef.current !== null) {
-      apiClient.interceptors.request.eject(interceptorIdRef.current);
-    }
-
-    interceptorIdRef.current = apiClient.interceptors.request.use((config) => {
-      if (session?.accessToken) {
-        config.headers["Authorization"] = `Bearer ${session.accessToken}`;
-      }
-      return config;
-    });
-
-    return () => {
-      if (interceptorIdRef.current !== null) {
-        apiClient.interceptors.request.eject(interceptorIdRef.current);
-        interceptorIdRef.current = null;
-      }
-    };
-  }, [session?.accessToken]);
-
-  return apiClient;
+  const { data: session, status } = useSession();
+  // Set synchronously during render so queries enabled below already carry the token.
+  if (session?.accessToken) setAccessToken(session.accessToken);
+  if (status === "unauthenticated") setAccessToken(null);
+  return { api: apiClient, ready: status === "authenticated" && Boolean(session?.accessToken) };
 }

@@ -6,7 +6,7 @@ import { ResourceGrid } from "../components/dashboard/resource-grid";
 describe("SearchBar", () => {
   it("renders with placeholder", () => {
     render(<SearchBar value="" onChange={vi.fn()} />);
-    expect(screen.getByPlaceholderText("Search by title, URL, or notes…")).toBeTruthy();
+    expect(screen.getByPlaceholderText("Search")).toBeTruthy();
   });
 
   it("shows clear button when value is non-empty", () => {
@@ -34,8 +34,7 @@ describe("ResourceGrid", () => {
     const { container } = render(
       <ResourceGrid resources={[]} isLoading={true} hasFilters={false} />,
     );
-    const pulseEls = container.querySelectorAll(".animate-pulse");
-    expect(pulseEls.length).toBe(6);
+    expect(container.querySelectorAll("[data-skeleton]").length).toBe(6);
   });
 
   it("renders empty state without filters", () => {

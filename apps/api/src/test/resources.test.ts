@@ -6,7 +6,7 @@ import { SignJWT } from "jose";
 
 // Mock queue to avoid BullMQ connection
 vi.mock("../lib/queue", () => ({
-  scrapeQueue: { add: vi.fn().mockResolvedValue(undefined) },
+  scheduleScrape: vi.fn().mockResolvedValue(undefined),
   detectResourceType: (url: string) => {
     if (url.includes("github.com")) return "github";
     if (url.includes("youtube.com")) return "video";
@@ -49,6 +49,8 @@ const mockResource = {
   url: "https://github.com/facebook/react",
   title: "github.com",
   favicon: null,
+  description: null,
+  image: null,
   type: "github",
   notes: null,
   tags: [],
@@ -65,7 +67,7 @@ beforeEach(() => {
 
 describe("POST /api/v1/resources", () => {
   it("returns 201 with valid URL and enqueues scrape job", async () => {
-    const { scrapeQueue } = await import("../lib/queue");
+    const { scheduleScrape } = await import("../lib/queue");
     vi.mocked(prisma.resource.create).mockResolvedValue(mockResource);
 
     const token = await makeJwt();
@@ -76,7 +78,7 @@ describe("POST /api/v1/resources", () => {
 
     expect(res.status).toBe(201);
     expect(res.body.data.url).toBe("https://github.com/facebook/react");
-    expect(scrapeQueue.add).toHaveBeenCalledWith("scrape", {
+    expect(scheduleScrape).toHaveBeenCalledWith({
       resourceId: mockResource.id,
       url: mockResource.url,
     });
@@ -115,18 +117,31 @@ describe("POST /api/v1/resources", () => {
     );
   });
 
-  it("proceeds even when scrapeQueue.add throws (best-effort)", async () => {
-    const { scrapeQueue } = await import("../lib/queue");
-    vi.mocked(scrapeQueue.add).mockRejectedValueOnce(new Error("Redis down"));
-    vi.mocked(prisma.resource.create).mockResolvedValue(mockResource);
+  it("returns the existing resource instead of duplicating a saved URL", async () => {
+    vi.mocked(prisma.resource.findFirst).mockResolvedValueOnce(mockResource);
 
     const token = await makeJwt();
     const res = await request(app)
       .post("/api/v1/resources")
       .set("Authorization", `Bearer ${token}`)
-      .send({ url: "https://example.com" });
+      .send({ url: "https://github.com/facebook/react" });
 
-    expect(res.status).toBe(201); // save still succeeds
+    expect(res.status).toBe(200);
+    expect(res.body.duplicate).toBe(true);
+    expect(prisma.resource.create).not.toHaveBeenCalled();
+  });
+
+  it("normalizes tags (trim, lowercase, strip #, dedupe)", async () => {
+    vi.mocked(prisma.resource.create).mockResolvedValue(mockResource);
+    const token = await makeJwt();
+    await request(app)
+      .post("/api/v1/resources")
+      .set("Authorization", `Bearer ${token}`)
+      .send({ url: "https://example.com", tags: [" React", "#react", "Hooks", ""] });
+
+    expect(prisma.resource.create).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ tags: ["react", "hooks"] }) }),
+    );
   });
 });
 

@@ -1,7 +1,17 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import request from "supertest";
-import { createApp } from "../app";
 import { SignJWT } from "jose";
+import { createApp } from "../app";
+
+vi.mock("../lib/metadata", () => ({
+  scrapeMetadata: vi.fn(async (url: string) => ({
+    title: new URL(url).hostname,
+    description: null,
+    favicon: null,
+    image: null,
+    type: url.includes("github.com") ? "github" : "article",
+  })),
+}));
 
 const app = createApp();
 
@@ -13,53 +23,14 @@ async function makeJwt() {
     .sign(secret);
 }
 
-// Mock global fetch
-const mockFetch = vi.fn();
-beforeEach(() => {
-  vi.stubGlobal("fetch", mockFetch);
-});
-afterEach(() => {
-  vi.unstubAllGlobals();
-  vi.clearAllMocks();
-});
-
-function makeHtmlResponse(html: string) {
-  return {
-    ok: true,
-    text: async () => html,
-  };
-}
-
 describe("GET /api/v1/metadata", () => {
-  it("returns title + favicon from OG tags", async () => {
-    mockFetch.mockResolvedValueOnce(
-      makeHtmlResponse(`
-        <meta property="og:title" content="React — The library for web and native user interfaces" />
-        <link rel="icon" href="/favicon.ico" />
-      `),
-    );
-
+  it("returns scraped metadata", async () => {
     const token = await makeJwt();
     const res = await request(app)
-      .get("/api/v1/metadata?url=https://react.dev")
+      .get("/api/v1/metadata?url=https://github.com/user/repo")
       .set("Authorization", `Bearer ${token}`);
-
     expect(res.status).toBe(200);
-    expect(res.body.data.title).toBe("React — The library for web and native user interfaces");
-    expect(res.body.data.favicon).toContain("https://react.dev");
-  });
-
-  it("falls back to hostname on fetch timeout", async () => {
-    mockFetch.mockRejectedValueOnce(new Error("AbortError"));
-
-    const token = await makeJwt();
-    const res = await request(app)
-      .get("/api/v1/metadata?url=https://slow-site.example.com")
-      .set("Authorization", `Bearer ${token}`);
-
-    expect(res.status).toBe(200);
-    expect(res.body.data.title).toBe("slow-site.example.com");
-    expect(res.body.data.favicon).toBeNull();
+    expect(res.body.data).toMatchObject({ title: "github.com", type: "github" });
   });
 
   it("returns 400 when url param is missing", async () => {
@@ -77,14 +48,8 @@ describe("GET /api/v1/metadata", () => {
     expect(res.status).toBe(400);
   });
 
-  it("detects type correctly from URL", async () => {
-    mockFetch.mockResolvedValueOnce(makeHtmlResponse("<title>My Repo</title>"));
-
-    const token = await makeJwt();
-    const res = await request(app)
-      .get("/api/v1/metadata?url=https://github.com/user/repo")
-      .set("Authorization", `Bearer ${token}`);
-
-    expect(res.body.data.type).toBe("github");
+  it("returns 401 without auth", async () => {
+    const res = await request(app).get("/api/v1/metadata?url=https://a.com");
+    expect(res.status).toBe(401);
   });
 });

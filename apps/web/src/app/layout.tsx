@@ -1,23 +1,44 @@
-import type { Metadata } from "next";
-import { Inter } from "next/font/google";
+import type { Metadata, Viewport } from "next";
+import { Instrument_Sans, Newsreader, JetBrains_Mono } from "next/font/google";
 import { Providers } from "@/components/providers";
 import "./globals.css";
 
-const inter = Inter({
+const ui = Instrument_Sans({ subsets: ["latin"], variable: "--font-ui", display: "swap" });
+const display = Newsreader({
   subsets: ["latin"],
-  variable: "--font-inter",
+  variable: "--font-display",
   display: "swap",
+  style: ["normal"],
+  weight: ["400", "500"],
+});
+const code = JetBrains_Mono({
+  subsets: ["latin"],
+  variable: "--font-code",
+  display: "swap",
+  weight: ["400", "500"],
 });
 
 export const metadata: Metadata = {
-  title: "Sanchay — Save, organize, find",
+  title: { default: "Sanchay — a library for the links you keep", template: "%s · Sanchay" },
   description:
-    "Your personal resource manager. Save any URL, organize by collection, find anything instantly.",
+    "Save repos, videos, articles and PDFs in one place. Sort them into collections and find any of them in seconds.",
+  icons: { icon: "/icon.svg" },
+};
+
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#fafafa" },
+    { media: "(prefers-color-scheme: dark)", color: "#141415" },
+  ],
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={inter.variable}>
+    <html
+      lang="en"
+      className={`${ui.variable} ${display.variable} ${code.variable}`}
+      suppressHydrationWarning
+    >
       <body className="font-sans antialiased">
         <Providers>{children}</Providers>
       </body>

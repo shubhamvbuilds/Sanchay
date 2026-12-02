@@ -4,6 +4,7 @@ import { CreateCollectionSchema, UpdateCollectionSchema } from "@sanchay/validat
 import { requireApiKeyOrJwt } from "../middleware/auth";
 import { validateBody } from "../middleware/validate";
 import { AppError } from "../middleware/error";
+import { getOrCreateUser } from "../lib/user";
 
 export const collectionsRouter = Router();
 
@@ -14,15 +15,18 @@ collectionsRouter.post(
   validateBody(CreateCollectionSchema),
   async (req, res, next) => {
     try {
-      const { sub } = req.auth!;
-      const user = await prisma.user.findUnique({ where: { providerId: sub } });
-      if (!user) throw new AppError(404, "User not found");
+      const user = await getOrCreateUser(req);
 
       const { name, emoji } = req.body;
+      const trimmed = name.trim();
+      const clash = await prisma.collection.findFirst({
+        where: { userId: user.id, name: { equals: trimmed, mode: "insensitive" } },
+      });
+      if (clash) throw new AppError(409, "A collection with that name already exists");
       const position = await prisma.collection.count({ where: { userId: user.id } });
 
       const collection = await prisma.collection.create({
-        data: { userId: user.id, name, emoji: emoji ?? "📁", position },
+        data: { userId: user.id, name: trimmed, emoji: emoji || "📁", position },
       });
 
       res.status(201).json({ data: collection });
@@ -35,9 +39,7 @@ collectionsRouter.post(
 // GET /collections
 collectionsRouter.get("/", requireApiKeyOrJwt, async (req, res, next) => {
   try {
-    const { sub } = req.auth!;
-    const user = await prisma.user.findUnique({ where: { providerId: sub } });
-    if (!user) throw new AppError(404, "User not found");
+    const user = await getOrCreateUser(req);
 
     const collections = await prisma.collection.findMany({
       where: { userId: user.id },
@@ -58,9 +60,7 @@ collectionsRouter.patch(
   validateBody(UpdateCollectionSchema),
   async (req, res, next) => {
     try {
-      const { sub } = req.auth!;
-      const user = await prisma.user.findUnique({ where: { providerId: sub } });
-      if (!user) throw new AppError(404, "User not found");
+      const user = await getOrCreateUser(req);
 
       const existing = await prisma.collection.findFirst({
         where: { id: req.params["id"]! as string, userId: user.id },
@@ -68,6 +68,9 @@ collectionsRouter.patch(
       if (!existing) throw new AppError(404, "Collection not found");
 
       const { name, emoji, position } = req.body;
+      if (existing.name === "Unsorted" && name !== undefined && name !== "Unsorted") {
+        throw new AppError(400, "The Unsorted collection can't be renamed");
+      }
 
       // Simple integer swap for position updates
       if (position !== undefined && position !== existing.position) {
@@ -97,9 +100,7 @@ collectionsRouter.patch(
 // DELETE /collections/:id
 collectionsRouter.delete("/:id", requireApiKeyOrJwt, async (req, res, next) => {
   try {
-    const { sub } = req.auth!;
-    const user = await prisma.user.findUnique({ where: { providerId: sub } });
-    if (!user) throw new AppError(404, "User not found");
+    const user = await getOrCreateUser(req);
 
     const existing = await prisma.collection.findFirst({
       where: { id: req.params["id"]! as string, userId: user.id },
