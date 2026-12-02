@@ -47,3 +47,9 @@ test-results
 # Sentry
 .sentryclirc
 .gstack/
+
+# TypeScript build cache
+*.tsbuildinfo
+
+# AI tool scratch state
+.superpowers/
