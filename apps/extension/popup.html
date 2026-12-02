@@ -5,86 +5,89 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Sanchay</title>
     <style>
+      :root {
+        --bg: #fafafa; --surface: #fff; --raised: #f4f4f5; --line: rgb(23 23 23 / 0.1);
+        --fg: #171717; --fg-2: #525252; --fg-3: #737373; --accent: #15803d; --danger: #dc2626;
+        color-scheme: light;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #141415; --surface: #19191b; --raised: #232325; --line: rgb(237 237 237 / 0.1);
+          --fg: #ededed; --fg-2: #a1a1a6; --fg-3: #85858b; --accent: #4cc38a; --danger: #e5484d;
+          color-scheme: dark;
+        }
+      }
       * { box-sizing: border-box; margin: 0; padding: 0; }
-      body {
-        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-        width: 320px;
-        background: #fafafa;
-        color: #111;
-      }
-      .header {
-        padding: 12px 16px;
-        border-bottom: 1px solid #e5e5e5;
-        display: flex;
-        align-items: center;
-        gap: 8px;
-      }
-      .header h1 { font-size: 14px; font-weight: 600; }
-      .body { padding: 16px; }
-      .section { margin-bottom: 14px; }
-      label { display: block; font-size: 11px; font-weight: 600; color: #666; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 6px; }
-      input, select, textarea {
-        width: 100%; font-size: 13px; border: 1px solid #d4d4d4; border-radius: 8px;
-        padding: 8px 12px; background: #fff; outline: none; font-family: inherit;
-      }
-      input:focus, select:focus, textarea:focus { border-color: #2563eb; }
-      textarea { resize: none; rows: 3; }
-      .preview {
-        font-size: 12px; color: #666; display: flex; align-items: center; gap: 6px;
-        padding: 8px 12px; background: #f0f9ff; border: 1px solid #bae6fd; border-radius: 8px;
-      }
-      .preview img { width: 14px; height: 14px; border-radius: 2px; }
-      .preview .title { font-weight: 500; color: #1e40af; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-      button.save {
-        width: 100%; padding: 10px; background: #2563eb; color: #fff; border: none;
-        border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer;
-      }
-      button.save:hover { background: #1d4ed8; }
-      button.save:disabled { opacity: 0.5; cursor: not-allowed; }
-      .status { font-size: 12px; text-align: center; margin-top: 8px; min-height: 18px; }
-      .status.error { color: #ef4444; }
-      .status.success { color: #16a34a; }
-      /* Setup screen */
-      #setup { padding: 16px; }
-      #setup p { font-size: 13px; color: #555; margin-bottom: 12px; line-height: 1.5; }
-      #setup input { margin-bottom: 10px; }
-      #setup button { width: 100%; padding: 10px; background: #2563eb; color: #fff; border: none; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer; }
+      body { width: 340px; font: 14px/20px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: var(--bg); color: var(--fg); -webkit-font-smoothing: antialiased; }
+      header { height: 48px; padding: 0 16px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); }
+      .brand { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 15px; }
+      .link { background: none; border: 0; color: var(--fg-3); font: inherit; font-size: 12px; cursor: pointer; }
+      .link:hover { color: var(--fg); }
+      main { padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+      label { display: block; font-size: 12px; font-weight: 500; color: var(--fg-2); margin-bottom: 6px; }
+      input, select, textarea { width: 100%; font: inherit; font-size: 13px; color: var(--fg); background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 0 10px; height: 34px; outline: none; }
+      textarea { height: auto; padding: 8px 10px; resize: none; }
+      input:focus, select:focus, textarea:focus { border-color: var(--fg-3); }
+      .preview { display: flex; gap: 10px; align-items: flex-start; padding: 10px; background: var(--raised); border-radius: 10px; }
+      .preview img { width: 16px; height: 16px; border-radius: 4px; margin-top: 2px; flex-shrink: 0; }
+      .preview .title { font-weight: 500; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+      .preview .host { font: 12px/16px ui-monospace, monospace; color: var(--fg-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      button.primary { width: 100%; height: 38px; border: 0; border-radius: 8px; background: var(--fg); color: var(--bg); font: inherit; font-weight: 500; cursor: pointer; }
+      button.primary:hover { opacity: 0.88; }
+      button.primary:disabled { opacity: 0.4; cursor: not-allowed; }
+      .hint { font-size: 12px; color: var(--fg-3); }
+      .status { font-size: 12px; min-height: 16px; text-align: center; color: var(--fg-2); }
+      .status.error { color: var(--danger); }
+      .status.success { color: var(--accent); }
       .hidden { display: none !important; }
     </style>
   </head>
   <body>
-    <div class="header">
-      <h1>Sanchay</h1>
-    </div>
+    <header>
+      <span class="brand">
+        <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="3.5" width="14" height="3" rx="1.5" fill="currentColor" opacity=".35"/><rect x="3" y="8.5" width="14" height="3" rx="1.5" fill="currentColor" opacity=".65"/><rect x="3" y="13.5" width="14" height="3" rx="1.5" fill="var(--accent)"/></svg>
+        Sanchay
+      </span>
+      <button class="link hidden" id="disconnect-btn">Disconnect</button>
+    </header>
 
-    <!-- Setup screen (shown when no API key stored) -->
-    <div id="setup" class="hidden">
-      <p>Paste your Sanchay API key to connect the extension. Generate one in <strong>Settings → API Keys</strong>.</p>
-      <label for="api-key-input">API Key</label>
-      <input type="password" id="api-key-input" placeholder="sk_…" />
-      <button id="save-key-btn">Connect</button>
+    <main id="setup" class="hidden">
+      <p class="hint">Create a key in Sanchay under Settings, API keys, then paste it here.</p>
+      <div>
+        <label for="api-key-input">API key</label>
+        <input type="password" id="api-key-input" placeholder="sk_…" autocomplete="off" />
+      </div>
+      <div>
+        <label for="api-url-input">Server</label>
+        <input type="url" id="api-url-input" placeholder="http://localhost:3001" />
+      </div>
+      <button class="primary" id="save-key-btn">Connect</button>
       <div class="status" id="setup-status"></div>
-    </div>
+    </main>
 
-    <!-- Main popup (shown when API key exists) -->
-    <div id="main" class="hidden body">
-      <div class="section" id="preview-section"></div>
-
-      <div class="section">
+    <main id="main" class="hidden">
+      <div class="preview" id="preview">
+        <img id="preview-icon" alt="" class="hidden" />
+        <div style="min-width: 0">
+          <div class="title" id="preview-title">Reading page…</div>
+          <div class="host" id="preview-host"></div>
+        </div>
+      </div>
+      <div>
         <label for="collection-select">Collection</label>
-        <select id="collection-select">
-          <option value="">Unsorted</option>
-        </select>
+        <select id="collection-select"><option value="">Unsorted</option></select>
       </div>
-
-      <div class="section">
-        <label for="note-input">Note (optional)</label>
-        <textarea id="note-input" placeholder="Optional note…" rows="2"></textarea>
+      <div>
+        <label for="tags-input">Tags</label>
+        <input id="tags-input" placeholder="Optional, separate with commas" />
       </div>
-
-      <button class="save" id="save-btn">Save to Sanchay</button>
+      <div>
+        <label for="note-input">Note</label>
+        <textarea id="note-input" rows="2" placeholder="Optional"></textarea>
+      </div>
+      <button class="primary" id="save-btn">Save to Sanchay</button>
       <div class="status" id="main-status"></div>
-    </div>
+    </main>
 
     <script type="module" src="src/popup.ts"></script>
   </body>

@@ -42,6 +42,8 @@ model Resource {
   url          String
   title        String
   favicon      String?
+  description  String?
+  image        String?
   type         String     @default("article") // github | video | pdf | article | other
   notes        String?
   tags         String[]   @default([])
@@ -50,6 +52,7 @@ model Resource {
   user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
   collection   Collection @relation(fields: [collectionId], references: [id], onDelete: Restrict)
 
+  @@index([userId, savedAt])
   @@map("resources")
 }
 

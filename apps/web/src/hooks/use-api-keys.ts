@@ -5,41 +5,31 @@ import { useApiClient } from "./use-api-client";
 import type { ApiKey } from "@sanchay/types";
 
 export function useApiKeys() {
-  const api = useApiClient();
+  const { api, ready } = useApiClient();
   return useQuery<ApiKey[]>({
     queryKey: ["api-keys"],
-    queryFn: async () => {
-      const res = await api.get<{ data: ApiKey[] }>("/api-keys");
-      return res.data.data;
-    },
+    queryFn: async () => (await api.get<{ data: ApiKey[] }>("/api-keys")).data.data,
+    enabled: ready,
   });
 }
 
 export function useCreateApiKey() {
-  const api = useApiClient();
-  const queryClient = useQueryClient();
+  const { api } = useApiClient();
+  const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (label?: string) => {
-      const res = await api.post<{ data: { key: string; label: string } }>("/api-keys", {
-        label: label ?? "API Key",
-      });
-      return res.data.data;
-    },
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ["api-keys"] });
-    },
+    mutationFn: async (label: string) =>
+      (await api.post<{ data: { key: string; label: string } }>("/api-keys", { label })).data.data,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["api-keys"] }),
   });
 }
 
 export function useDeleteApiKey() {
-  const api = useApiClient();
-  const queryClient = useQueryClient();
+  const { api } = useApiClient();
+  const qc = useQueryClient();
   return useMutation({
     mutationFn: async (id: string) => {
       await api.delete(`/api-keys/${id}`);
     },
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ["api-keys"] });
-    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["api-keys"] }),
   });
 }

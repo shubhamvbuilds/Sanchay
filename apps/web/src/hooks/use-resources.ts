@@ -1,91 +1,98 @@
 "use client";
 
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useSession } from "next-auth/react";
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from "@tanstack/react-query";
 import { useApiClient } from "./use-api-client";
-import type { Resource, PaginatedResponse } from "@sanchay/types";
+import type { PaginatedResponse, Resource, ResourceFacets, ResourceType } from "@sanchay/types";
 
-interface ListResourcesParams {
-  q?: string;
-  collection?: string;
-  type?: string;
-  tag?: string;
-  page?: number;
-  pageSize?: number;
+export type SortOrder = "newest" | "oldest" | "title";
+
+export interface ResourceFilters {
+  q?: string | undefined;
+  collection?: string | undefined;
+  type?: ResourceType | undefined;
+  tag?: string | undefined;
+  sort?: SortOrder | undefined;
 }
 
-export function useResources(params: ListResourcesParams = {}) {
-  const api = useApiClient();
-  const { status } = useSession();
-  return useQuery<PaginatedResponse<Resource>>({
-    queryKey: ["resources", params],
-    queryFn: async () => {
+const PAGE_SIZE = 24;
+
+function invalidateLibrary(qc: QueryClient) {
+  qc.invalidateQueries({ queryKey: ["resources"] });
+  qc.invalidateQueries({ queryKey: ["facets"] });
+  qc.invalidateQueries({ queryKey: ["collections"] });
+}
+
+/** Metadata is scraped in the background; refetch a couple of times to pick it up. */
+function refetchSoon(qc: QueryClient) {
+  for (const ms of [2500, 7000]) {
+    setTimeout(() => qc.invalidateQueries({ queryKey: ["resources"] }), ms);
+  }
+}
+
+export function useResources(filters: ResourceFilters) {
+  const { api, ready } = useApiClient();
+  return useInfiniteQuery({
+    queryKey: ["resources", filters],
+    initialPageParam: 1,
+    queryFn: async ({ pageParam }) => {
       const res = await api.get<PaginatedResponse<Resource>>("/resources", {
-        params: { ...params },
+        params: { ...filters, page: pageParam, pageSize: PAGE_SIZE },
       });
       return res.data;
     },
-    enabled: status === "authenticated",
+    getNextPageParam: (last) => (last.page < last.totalPages ? last.page + 1 : undefined),
+    enabled: ready,
+    placeholderData: (prev) => prev,
+  });
+}
+
+export function useFacets(collection?: string) {
+  const { api, ready } = useApiClient();
+  return useQuery<ResourceFacets>({
+    queryKey: ["facets", collection ?? "all"],
+    queryFn: async () => {
+      const res = await api.get<{ data: ResourceFacets }>("/resources/facets", {
+        params: { collection },
+      });
+      return res.data.data;
+    },
+    enabled: ready,
+    placeholderData: (prev) => prev,
   });
 }
 
 export function useCreateResource() {
-  const api = useApiClient();
-  const queryClient = useQueryClient();
+  const { api } = useApiClient();
+  const qc = useQueryClient();
   return useMutation({
     mutationFn: async (data: {
       url: string;
-      collectionId?: string;
-      notes?: string;
-      tags?: string[];
+      collectionId?: string | undefined;
+      notes?: string | undefined;
+      tags?: string[] | undefined;
     }) => {
-      const res = await api.post<{ data: Resource }>("/resources", data);
-      return res.data.data;
-    },
-    onMutate: async (newResource) => {
-      await queryClient.cancelQueries({ queryKey: ["resources"] });
-      const previousResources = queryClient.getQueriesData({ queryKey: ["resources"] });
-
-      // Optimistically prepend the new card
-      queryClient.setQueriesData<PaginatedResponse<Resource>>(
-        { queryKey: ["resources"] },
-        (old) => {
-          if (!old) return old;
-          const placeholder: Resource = {
-            id: `optimistic-${Date.now()}`,
-            userId: "",
-            collectionId: newResource.collectionId ?? "",
-            url: newResource.url,
-            title: new URL(newResource.url).hostname,
-            favicon: null,
-            type: "article",
-            notes: newResource.notes ?? null,
-            tags: newResource.tags ?? [],
-            savedAt: new Date().toISOString(),
-            updatedAt: new Date().toISOString(),
-          };
-          return { ...old, data: [placeholder, ...old.data], total: old.total + 1 };
-        },
+      const res = await api.post<{ data: Resource; duplicate?: boolean | undefined }>(
+        "/resources",
+        data,
       );
-      return { previousResources };
+      return { resource: res.data.data, duplicate: Boolean(res.data.duplicate) };
     },
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ["resources"] });
-      queryClient.invalidateQueries({ queryKey: ["collections"] });
-    },
-    onError: (_err, _vars, context) => {
-      if (context?.previousResources) {
-        for (const [key, data] of context.previousResources) {
-          queryClient.setQueryData(key, data);
-        }
-      }
+    onSuccess: ({ duplicate }) => {
+      invalidateLibrary(qc);
+      if (!duplicate) refetchSoon(qc);
     },
   });
 }
 
 export function useUpdateResource() {
-  const api = useApiClient();
-  const queryClient = useQueryClient();
+  const { api } = useApiClient();
+  const qc = useQueryClient();
   return useMutation({
     mutationFn: async ({
       id,
@@ -97,38 +104,46 @@ export function useUpdateResource() {
       const res = await api.patch<{ data: Resource }>(`/resources/${id}`, data);
       return res.data.data;
     },
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ["resources"] });
+    onSuccess: () => invalidateLibrary(qc),
+  });
+}
+
+export function useRefreshResource() {
+  const { api } = useApiClient();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => {
+      await api.post(`/resources/${id}/refresh`);
     },
+    onSuccess: () => refetchSoon(qc),
   });
 }
 
 export function useDeleteResource() {
-  const api = useApiClient();
-  const queryClient = useQueryClient();
+  const { api } = useApiClient();
+  const qc = useQueryClient();
   return useMutation({
     mutationFn: async (id: string) => {
       await api.delete(`/resources/${id}`);
     },
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ["resources"] });
-      queryClient.invalidateQueries({ queryKey: ["collections"] });
-    },
+    onSuccess: () => invalidateLibrary(qc),
   });
 }
 
 export function useMetadataPreview(url: string | null) {
-  const api = useApiClient();
-  return useQuery<{ title: string; favicon: string | null; type: string }>({
+  const { api, ready } = useApiClient();
+  return useQuery<{
+    title: string;
+    favicon: string | null;
+    image: string | null;
+    type: ResourceType;
+  }>({
     queryKey: ["metadata", url],
     queryFn: async () => {
-      const res = await api.get<{ data: { title: string; favicon: string | null; type: string } }>(
-        "/metadata",
-        { params: { url } },
-      );
+      const res = await api.get("/metadata", { params: { url } });
       return res.data.data;
     },
-    enabled: Boolean(url),
-    staleTime: 1000 * 60 * 5,
+    enabled: ready && Boolean(url),
+    staleTime: 5 * 60 * 1000,
   });
 }

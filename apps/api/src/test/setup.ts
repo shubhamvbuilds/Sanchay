@@ -10,12 +10,11 @@ process.env["CORS_ORIGIN"] = "http://localhost:3000";
 
 // Mock Redis to prevent BullMQ connection in tests
 vi.mock("../lib/redis", () => ({
-  redis: {},
+  redis: null,
 }));
 
 vi.mock("../lib/queue", () => ({
-  scrapeQueue: { add: vi.fn().mockResolvedValue(undefined) },
-  emailQueue: { add: vi.fn().mockResolvedValue(undefined) },
+  scheduleScrape: vi.fn().mockResolvedValue(undefined),
   detectResourceType: (url: string) => {
     try {
       const { hostname, pathname } = new URL(url);
@@ -36,6 +35,7 @@ vi.mock("@sanchay/db", () => ({
   prisma: {
     user: {
       findUnique: vi.fn(),
+      upsert: vi.fn(),
       findMany: vi.fn(),
       create: vi.fn(),
       update: vi.fn(),
@@ -61,6 +61,8 @@ vi.mock("@sanchay/db", () => ({
       delete: vi.fn(),
       count: vi.fn(),
       updateMany: vi.fn(),
+      deleteMany: vi.fn(),
+      groupBy: vi.fn(),
     },
     apiKey: {
       findUnique: vi.fn(),
@@ -70,6 +72,7 @@ vi.mock("@sanchay/db", () => ({
       delete: vi.fn(),
     },
     $queryRaw: vi.fn(),
+    $transaction: vi.fn(),
     $disconnect: vi.fn(),
   },
 }));

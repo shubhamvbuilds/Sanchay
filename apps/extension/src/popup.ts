@@ -1,167 +1,178 @@
-const API_BASE = "http://localhost:3001/api/v1";
+const DEFAULT_API = "http://localhost:3001";
 
-const setupEl = document.getElementById("setup")!;
-const mainEl = document.getElementById("main")!;
-const apiKeyInput = document.getElementById("api-key-input") as HTMLInputElement;
-const saveKeyBtn = document.getElementById("save-key-btn")!;
-const setupStatus = document.getElementById("setup-status")!;
-const collectionSelect = document.getElementById("collection-select") as HTMLSelectElement;
-const noteInput = document.getElementById("note-input") as HTMLTextAreaElement;
-const saveBtn = document.getElementById("save-btn") as HTMLButtonElement;
-const mainStatus = document.getElementById("main-status")!;
-const previewSection = document.getElementById("preview-section")!;
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const setupEl = $("setup");
+const mainEl = $("main");
+const disconnectBtn = $<HTMLButtonElement>("disconnect-btn");
+const apiKeyInput = $<HTMLInputElement>("api-key-input");
+const apiUrlInput = $<HTMLInputElement>("api-url-input");
+const saveKeyBtn = $<HTMLButtonElement>("save-key-btn");
+const setupStatus = $("setup-status");
+const collectionSelect = $<HTMLSelectElement>("collection-select");
+const tagsInput = $<HTMLInputElement>("tags-input");
+const noteInput = $<HTMLTextAreaElement>("note-input");
+const saveBtn = $<HTMLButtonElement>("save-btn");
+const mainStatus = $("main-status");
+const previewIcon = $<HTMLImageElement>("preview-icon");
+const previewTitle = $("preview-title");
+const previewHost = $("preview-host");
 
+interface Settings {
+  apiKey: string | null;
+  apiUrl: string;
+}
+
+let settings: Settings = { apiKey: null, apiUrl: DEFAULT_API };
 let currentUrl = "";
-let currentApiKey = "";
 
-async function getApiKey(): Promise<string | null> {
+function getSettings(): Promise<Settings> {
   return new Promise((resolve) => {
-    chrome.storage.local.get("apiKey", (result) => {
-      resolve((result["apiKey"] as string) ?? null);
-    });
+    chrome.storage.local.get(["apiKey", "apiUrl"], (r) =>
+      resolve({
+        apiKey: (r["apiKey"] as string) ?? null,
+        apiUrl: (r["apiUrl"] as string) ?? DEFAULT_API,
+      }),
+    );
   });
 }
 
-async function setApiKey(key: string): Promise<void> {
-  return new Promise((resolve) => {
-    chrome.storage.local.set({ apiKey: key }, resolve);
+function api(path: string, init: RequestInit = {}) {
+  return fetch(`${settings.apiUrl.replace(/\/$/, "")}/api/v1${path}`, {
+    ...init,
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${settings.apiKey}`,
+      ...init.headers,
+    },
   });
 }
 
-async function getCurrentTab(): Promise<chrome.tabs.Tab | null> {
-  return new Promise((resolve) => {
-    chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-      resolve(tabs[0] ?? null);
-    });
-  });
-}
-
-function showSetup() {
-  setupEl.classList.remove("hidden");
-  mainEl.classList.add("hidden");
-}
-
-function showMain() {
-  setupEl.classList.add("hidden");
-  mainEl.classList.remove("hidden");
-}
-
-function setStatus(el: HTMLElement, msg: string, type: "error" | "success" | "") {
+function setStatus(el: HTMLElement, msg: string, type: "error" | "success" | "" = "") {
   el.textContent = msg;
   el.className = `status${type ? ` ${type}` : ""}`;
 }
 
-async function fetchCollections(apiKey: string) {
-  const res = await fetch(`${API_BASE}/collections`, {
-    headers: { Authorization: `Bearer ${apiKey}` },
-  });
-  if (!res.ok) return [];
-  const data = (await res.json()) as { data: { id: string; name: string; emoji: string }[] };
-  return data.data;
+function show(which: "setup" | "main") {
+  setupEl.classList.toggle("hidden", which !== "setup");
+  mainEl.classList.toggle("hidden", which !== "main");
+  disconnectBtn.classList.toggle("hidden", which !== "main");
 }
 
-async function fetchMetadata(url: string, apiKey: string) {
-  const res = await fetch(`${API_BASE}/metadata?url=${encodeURIComponent(url)}`, {
-    headers: { Authorization: `Bearer ${apiKey}` },
-  });
-  if (!res.ok) return null;
-  const data = (await res.json()) as {
-    data: { title: string; favicon: string | null; type: string };
-  };
-  return data.data;
+async function ensureHostPermission(apiUrl: string): Promise<boolean> {
+  const origin = `${new URL(apiUrl).origin}/*`;
+  const has = await chrome.permissions.contains({ origins: [origin] });
+  return has || chrome.permissions.request({ origins: [origin] });
 }
 
-async function init() {
-  const apiKey = await getApiKey();
-  if (!apiKey) {
-    showSetup();
+async function loadMain() {
+  show("main");
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  currentUrl = tab?.url ?? "";
+
+  if (!/^https?:/.test(currentUrl)) {
+    previewTitle.textContent = "This page can't be saved";
+    previewHost.textContent = "Open a regular web page and try again";
+    saveBtn.disabled = true;
     return;
   }
 
-  currentApiKey = apiKey;
-  showMain();
-
-  const tab = await getCurrentTab();
-  if (tab?.url) {
-    currentUrl = tab.url;
-
-    // Show preview
-    fetchMetadata(currentUrl, apiKey).then((meta) => {
-      if (!meta) return;
-      previewSection.innerHTML = `
-        <div class="preview">
-          ${meta.favicon ? `<img src="${meta.favicon}" alt="" onerror="this.style.display='none'" />` : ""}
-          <span class="title">${meta.title}</span>
-        </div>
-      `;
-    });
+  // Show what the tab already knows right away, then upgrade with server metadata.
+  previewTitle.textContent = tab?.title || new URL(currentUrl).hostname;
+  previewHost.textContent = new URL(currentUrl).hostname.replace(/^www\./, "");
+  if (tab?.favIconUrl) {
+    previewIcon.src = tab.favIconUrl;
+    previewIcon.classList.remove("hidden");
   }
+  previewIcon.onerror = () => previewIcon.classList.add("hidden");
 
-  // Load collections
-  fetchCollections(apiKey).then((collections) => {
-    for (const c of collections) {
+  const res = await api("/collections").catch(() => null);
+  if (res?.status === 401) {
+    setStatus(mainStatus, "Your key was revoked. Connect again", "error");
+    saveBtn.disabled = true;
+    return;
+  }
+  if (res?.ok) {
+    const body = (await res.json()) as { data: { id: string; name: string }[] };
+    for (const c of body.data) {
+      if (c.name === "Unsorted") continue;
       const opt = document.createElement("option");
       opt.value = c.id;
-      opt.textContent = `${c.emoji} ${c.name}`;
+      opt.textContent = c.name;
       collectionSelect.appendChild(opt);
     }
-  });
+  } else {
+    setStatus(mainStatus, "Can't reach Sanchay. Check the server", "error");
+  }
+}
+
+async function init() {
+  settings = await getSettings();
+  apiUrlInput.value = settings.apiUrl;
+  if (!settings.apiKey) return show("setup");
+  await loadMain();
 }
 
 saveKeyBtn.addEventListener("click", async () => {
   const key = apiKeyInput.value.trim();
-  if (!key.startsWith("sk_")) {
-    setStatus(setupStatus, "Key must start with sk_", "error");
-    return;
+  const apiUrl = (apiUrlInput.value.trim() || DEFAULT_API).replace(/\/$/, "");
+  if (!key.startsWith("sk_")) return setStatus(setupStatus, "Keys start with sk_", "error");
+  try {
+    new URL(apiUrl);
+  } catch {
+    return setStatus(setupStatus, "Enter a full server address", "error");
+  }
+  if (!(await ensureHostPermission(apiUrl))) {
+    return setStatus(setupStatus, "Permission to reach that server was declined", "error");
   }
 
-  // Verify the key works
-  setStatus(setupStatus, "Verifying…", "");
-  const res = await fetch(`${API_BASE}/collections`, {
-    headers: { Authorization: `Bearer ${key}` },
-  }).catch(() => null);
+  setStatus(setupStatus, "Checking key…");
+  settings = { apiKey: key, apiUrl };
+  const res = await api("/collections").catch(() => null);
+  if (!res) return setStatus(setupStatus, "Can't reach that server", "error");
+  if (!res.ok) return setStatus(setupStatus, "That key didn't work", "error");
 
-  if (!res?.ok) {
-    setStatus(setupStatus, "Invalid key — check and try again", "error");
-    return;
-  }
+  await chrome.storage.local.set({ apiKey: key, apiUrl });
+  apiKeyInput.value = "";
+  setStatus(setupStatus, "");
+  await loadMain();
+});
 
-  await setApiKey(key);
-  setStatus(setupStatus, "Connected!", "success");
-  setTimeout(() => init(), 500);
+disconnectBtn.addEventListener("click", async () => {
+  await chrome.storage.local.remove("apiKey");
+  settings.apiKey = null;
+  show("setup");
 });
 
 saveBtn.addEventListener("click", async () => {
-  if (!currentUrl || !currentApiKey) return;
-
+  if (!currentUrl || !settings.apiKey) return;
   saveBtn.disabled = true;
   saveBtn.textContent = "Saving…";
-  setStatus(mainStatus, "", "");
+  setStatus(mainStatus, "");
 
-  const body = {
-    url: currentUrl,
-    collectionId: collectionSelect.value || undefined,
-    notes: noteInput.value.trim() || undefined,
-  };
-
-  const res = await fetch(`${API_BASE}/resources`, {
+  const tags = tagsInput.value
+    .split(",")
+    .map((t: string) => t.trim())
+    .filter(Boolean);
+  const res = await api("/resources", {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${currentApiKey}`,
-    },
-    body: JSON.stringify(body),
+    body: JSON.stringify({
+      url: currentUrl,
+      collectionId: collectionSelect.value || undefined,
+      notes: noteInput.value.trim() || undefined,
+      tags: tags.length ? tags : undefined,
+    }),
   }).catch(() => null);
 
   if (!res?.ok) {
-    setStatus(mainStatus, "Failed to save. Try again.", "error");
+    setStatus(mainStatus, "Couldn't save. Try again", "error");
     saveBtn.disabled = false;
     saveBtn.textContent = "Save to Sanchay";
     return;
   }
-
-  setStatus(mainStatus, "Saved!", "success");
-  setTimeout(() => window.close(), 800);
+  const body = (await res.json()) as { duplicate?: boolean };
+  setStatus(mainStatus, body.duplicate ? "Already in your library" : "Saved", "success");
+  saveBtn.textContent = body.duplicate ? "Already saved" : "Saved";
+  setTimeout(() => window.close(), 900);
 });
 
 init().catch(console.error);

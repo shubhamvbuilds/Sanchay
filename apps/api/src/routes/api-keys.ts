@@ -5,15 +5,14 @@ import { CreateApiKeySchema } from "@sanchay/validators";
 import { requireAuth } from "../middleware/auth";
 import { validateBody } from "../middleware/validate";
 import { AppError } from "../middleware/error";
+import { getOrCreateUser } from "../lib/user";
 
 export const apiKeysRouter = Router();
 
 // GET /api-keys
 apiKeysRouter.get("/", requireAuth, async (req, res, next) => {
   try {
-    const { sub } = req.auth!;
-    const user = await prisma.user.findUnique({ where: { providerId: sub } });
-    if (!user) throw new AppError(404, "User not found");
+    const user = await getOrCreateUser(req);
 
     const keys = await prisma.apiKey.findMany({
       where: { userId: user.id },
@@ -30,9 +29,7 @@ apiKeysRouter.get("/", requireAuth, async (req, res, next) => {
 // POST /api-keys
 apiKeysRouter.post("/", requireAuth, validateBody(CreateApiKeySchema), async (req, res, next) => {
   try {
-    const { sub } = req.auth!;
-    const user = await prisma.user.findUnique({ where: { providerId: sub } });
-    if (!user) throw new AppError(404, "User not found");
+    const user = await getOrCreateUser(req);
 
     const { label } = req.body;
 
@@ -54,9 +51,7 @@ apiKeysRouter.post("/", requireAuth, validateBody(CreateApiKeySchema), async (re
 // DELETE /api-keys/:id
 apiKeysRouter.delete("/:id", requireAuth, async (req, res, next) => {
   try {
-    const { sub } = req.auth!;
-    const user = await prisma.user.findUnique({ where: { providerId: sub } });
-    if (!user) throw new AppError(404, "User not found");
+    const user = await getOrCreateUser(req);
 
     const existing = await prisma.apiKey.findFirst({
       where: { id: req.params["id"]! as string, userId: user.id },
