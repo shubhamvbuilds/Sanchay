@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "tsx watch src/index.ts",
-    "build": "tsc",
+    "build": "tsup",
     "start": "node dist/index.js",
     "type-check": "tsc --noEmit",
     "lint": "eslint .",
@@ -13,6 +13,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@prisma/client": "^6.2.1",
     "@sanchay/db": "workspace:*",
     "@sanchay/types": "workspace:*",
     "@sanchay/validators": "workspace:*",
@@ -35,6 +36,7 @@
     "@types/node": "^22.10.7",
     "@types/supertest": "^7.2.0",
     "supertest": "^7.2.2",
+    "tsup": "^9.0.0",
     "tsx": "^4.19.2",
     "typescript": "^5.7.3",
     "vitest": "^3.0.4"

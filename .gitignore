@@ -42,7 +42,6 @@ playwright-report
 test-results
 
 # Docker
-.dockerignore
 
 # Sentry
 .sentryclirc
