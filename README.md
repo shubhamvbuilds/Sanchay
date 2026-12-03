@@ -94,4 +94,4 @@ The scraper refuses localhost and private network addresses.
 
 ## Deploy
 
-See `CLAUDE.md`: the API deploys to Render from `render.yaml`, the web app to Vercel. Set `CORS_ORIGIN` on the API to the web app's URL, and `NEXT_PUBLIC_API_URL` on the web app to the API's URL. Run `pnpm --filter @sanchay/db db:migrate` against production after pulling this change: it adds the `description` and `image` columns.
+Both apps deploy to Vercel as separate projects (root directories `apps/web` and `apps/api`); details in `CLAUDE.md`. The API runs as a single serverless function. Set `DATABASE_URL`, `DIRECT_URL`, `NEXTAUTH_SECRET` and `CORS_ORIGIN` on the API project, and `NEXT_PUBLIC_API_URL` on the web project to the API's URL. Migrations don't run on deploy: run `pnpm --filter @sanchay/db db:migrate` against production after a schema change.

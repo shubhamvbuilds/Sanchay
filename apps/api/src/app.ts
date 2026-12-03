@@ -16,6 +16,9 @@ Sentry.init({
 export function createApp() {
   const app = express();
 
+  // Behind Vercel/Render proxies: trust the first hop so rate limiting keys on the client IP.
+  app.set("trust proxy", 1);
+
   // Security
   app.use(helmet());
   const allowedOrigins = env.CORS_ORIGIN.split(",").map((o) => o.trim());
