@@ -2,5 +2,5 @@ import { test, expect } from "@playwright/test";
 
 test("home page loads", async ({ page }) => {
   await page.goto("/");
-  await expect(page).toHaveTitle(/My App/);
+  await expect(page).toHaveTitle(/Sanchay/);
 });
