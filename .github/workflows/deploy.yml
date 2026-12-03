@@ -1,90 +1,39 @@
 name: Deploy
 
+# Web: Vercel's GitHub integration deploys every push on its own.
+# API: Render builds apps/api/Dockerfile, whose start command runs
+#      `prisma migrate deploy`, so migrations need no separate job.
+# This workflow only pokes Render's deploy hook, and skips cleanly
+# until the RENDER_DEPLOY_HOOK_URL secret exists.
+
 on:
   push:
     branches: [main]
+    paths:
+      - "apps/api/**"
+      - "packages/**"
+      - "pnpm-lock.yaml"
+      - "render.yaml"
+  workflow_dispatch:
 
 concurrency:
   group: deploy-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  deploy-web:
-    name: Deploy Web to Vercel
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    environment: production
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          version: 9.15.4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: pnpm
-
-      - name: Install Vercel CLI
-        run: pnpm add -g vercel@latest
-
-      - name: Pull Vercel environment info
-        run: vercel pull --yes --environment=production --token=${{ secrets.VERCEL_TOKEN }}
-        working-directory: apps/web
-
-      - name: Build project artifacts
-        run: vercel build --prod --token=${{ secrets.VERCEL_TOKEN }}
-        working-directory: apps/web
-
-      - name: Deploy to Vercel
-        run: vercel deploy --prebuilt --prod --token=${{ secrets.VERCEL_TOKEN }}
-        working-directory: apps/web
-
   deploy-api:
     name: Deploy API to Render
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
     environment: production
 
     steps:
       - name: Trigger Render deploy
-        run: |
-          curl -f -X POST "${{ secrets.RENDER_DEPLOY_HOOK_URL }}" \
-            -H "Content-Type: application/json" \
-            --fail-with-body
-
-  run-migrations:
-    name: Run DB Migrations
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    environment: production
-    needs: [deploy-api]
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          version: 9.15.4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: pnpm
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Run migrations
-        run: pnpm --filter @sanchay/db db:migrate
         env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          DIRECT_URL: ${{ secrets.DIRECT_URL }}
+          HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -z "$HOOK_URL" ]; then
+            echo "::notice::RENDER_DEPLOY_HOOK_URL not set; skipping (Render auto-deploy handles it)."
+            exit 0
+          fi
+          curl -fsS -X POST "$HOOK_URL" --fail-with-body
