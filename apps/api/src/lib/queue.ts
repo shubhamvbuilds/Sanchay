@@ -1,4 +1,5 @@
 import { Queue, Worker, type Job } from "bullmq";
+import { waitUntil } from "@vercel/functions";
 import { prisma } from "@sanchay/db";
 import { redis } from "./redis";
 import { scrapeMetadata } from "./metadata";
@@ -43,7 +44,9 @@ export async function scheduleScrape(data: ScrapeJobData): Promise<void> {
       console.warn("Queue unavailable, scraping inline:", (err as Error).message);
     }
   }
-  void enrichResource(data).catch((err) => console.error("Scrape failed:", err));
+  // On Vercel, waitUntil keeps the function alive until the scrape finishes;
+  // elsewhere it just lets the promise run in the background.
+  waitUntil(enrichResource(data).catch((err) => console.error("Scrape failed:", err)));
 }
 
 export function startWorkers() {
