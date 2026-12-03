@@ -1,50 +1,29 @@
-FROM node:20-alpine AS base
-RUN npm install -g pnpm@9.15.4
-
-# --- Builder stage ---
-FROM base AS builder
+FROM node:20-alpine
+# Prisma's query engine needs OpenSSL on Alpine.
+RUN apk add --no-cache openssl && npm install -g pnpm@9.15.4
 WORKDIR /app
 
-# Copy workspace manifests for dependency resolution
+# Skip the husky git hook installer (no .git in the image).
+ENV HUSKY=0
+
+# Workspace manifests first so the dependency layer caches.
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
 COPY apps/api/package.json ./apps/api/
 COPY packages/config/package.json ./packages/config/
 COPY packages/db/package.json ./packages/db/
 COPY packages/types/package.json ./packages/types/
 COPY packages/validators/package.json ./packages/validators/
+RUN pnpm install --frozen-lockfile --filter @sanchay/api...
 
-RUN pnpm install --frozen-lockfile
-
-# Copy source
-COPY apps/api ./apps/api
 COPY packages ./packages
+COPY apps/api ./apps/api
 
-# Generate Prisma client
-RUN pnpm --filter @sanchay/db db:generate
-
-# Build
-RUN pnpm --filter @sanchay/api build
-
-# --- Runner stage ---
-FROM node:20-alpine AS runner
-RUN npm install -g pnpm@9.15.4
-WORKDIR /app
+# Generate the Prisma client, then bundle the API (workspace packages are
+# inlined by tsup, so Node never has to load their TypeScript source).
+RUN pnpm --filter @sanchay/db db:generate && pnpm --filter @sanchay/api build
 
 ENV NODE_ENV=production
-
-COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
-COPY apps/api/package.json ./apps/api/
-COPY packages/config/package.json ./packages/config/
-COPY packages/db/package.json ./packages/db/
-COPY packages/types/package.json ./packages/types/
-COPY packages/validators/package.json ./packages/validators/
-
-RUN pnpm install --frozen-lockfile --prod
-
-COPY --from=builder /app/apps/api/dist ./apps/api/dist
-COPY --from=builder /app/node_modules/.prisma ./node_modules/.prisma
-COPY --from=builder /app/packages/db/prisma ./packages/db/prisma
-
 EXPOSE 3001
 
-CMD ["node", "apps/api/dist/index.js"]
+# Apply pending migrations, then start. The prisma CLI stays installed for this.
+CMD ["sh", "-c", "pnpm --filter @sanchay/db db:migrate && node apps/api/dist/index.js"]
