@@ -22,7 +22,13 @@ export const metadata: Metadata = {
   title: { default: "Sanchay — a library for the links you keep", template: "%s · Sanchay" },
   description:
     "Save repos, videos, articles and PDFs in one place. Sort them into collections and find any of them in seconds.",
-  icons: { icon: "/icon.svg" },
+  icons: {
+    icon: [
+      { url: "/favicon.ico", sizes: "48x48" },
+      { url: "/icon.svg", type: "image/svg+xml" },
+    ],
+    apple: "/apple-touch-icon.png",
+  },
 };
 
 export const viewport: Viewport = {

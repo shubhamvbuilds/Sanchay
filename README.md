@@ -62,7 +62,7 @@ Open http://localhost:3000. In development the sign-in page accepts any email wi
 pnpm --filter @sanchay/extension build
 ```
 
-Load `apps/extension/dist` as an unpacked extension in `chrome://extensions`, create a key in Settings and paste it into the popup along with your API address.
+Load `apps/extension/dist` as an unpacked extension in `chrome://extensions`, create a key in Settings and paste it into the popup. It talks to the production API (`https://sanchay-api-nine.vercel.app`) by default; set Server to `http://localhost:3001` to use a local API.
 
 ## Tests
 

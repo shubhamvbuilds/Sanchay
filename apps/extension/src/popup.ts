@@ -1,4 +1,4 @@
-const DEFAULT_API = "http://localhost:3001";
+const DEFAULT_API = "https://sanchay-api-nine.vercel.app";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const setupEl = $("setup");
